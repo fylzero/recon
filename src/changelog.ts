@@ -6,6 +6,13 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: "1.20.3",
+    date: "November 28, 2026",
+    notes: [
+      "Settings cards have the same space above their first setting as below their last, instead of extra room at the top.",
+    ],
+  },
+  {
     version: "1.20.2",
     date: "November 28, 2026",
     notes: [
