@@ -120,19 +120,21 @@ function forwardReset(nextPath: number[]) {
         :data-pane-id="node.paneId"
         :data-drop-edge="dropEdge"
       >
-        <div class="subtab-bar" aria-hidden="true">
-          <div class="subtab drop-preview">
-            <span v-if="dropPreviewFiltered" class="subtab-filter">
-              <svg class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M2.5 3h11L9.2 8.2v4.3l-2.4 1.2V8.2L2.5 3Z" />
+        <div class="subtab-strip" aria-hidden="true">
+          <div class="subtab-bar">
+            <div class="subtab drop-preview">
+              <span v-if="dropPreviewFiltered" class="subtab-filter">
+                <svg class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M2.5 3h11L9.2 8.2v4.3l-2.4 1.2V8.2L2.5 3Z" />
+                </svg>
+                <span class="subtab-filter-dot" />
+              </span>
+              <svg v-else class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="2" y="3" width="12" height="10" rx="1.5" />
+                <path d="M2 6.5h12M6.5 6.5V13" />
               </svg>
-              <span class="subtab-filter-dot" />
-            </span>
-            <svg v-else class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
-              <rect x="2" y="3" width="12" height="10" rx="1.5" />
-              <path d="M2 6.5h12M6.5 6.5V13" />
-            </svg>
-            <span class="subtab-title">{{ dropPreviewTitle }}</span>
+              <span class="subtab-title">{{ dropPreviewTitle }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -166,19 +168,21 @@ function forwardReset(nextPath: number[]) {
         :data-pane-id="node.paneId"
         :data-drop-edge="dropEdge"
       >
-        <div class="subtab-bar" aria-hidden="true">
-          <div class="subtab drop-preview">
-            <span v-if="dropPreviewFiltered" class="subtab-filter">
-              <svg class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M2.5 3h11L9.2 8.2v4.3l-2.4 1.2V8.2L2.5 3Z" />
+        <div class="subtab-strip" aria-hidden="true">
+          <div class="subtab-bar">
+            <div class="subtab drop-preview">
+              <span v-if="dropPreviewFiltered" class="subtab-filter">
+                <svg class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M2.5 3h11L9.2 8.2v4.3l-2.4 1.2V8.2L2.5 3Z" />
+                </svg>
+                <span class="subtab-filter-dot" />
+              </span>
+              <svg v-else class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="2" y="3" width="12" height="10" rx="1.5" />
+                <path d="M2 6.5h12M6.5 6.5V13" />
               </svg>
-              <span class="subtab-filter-dot" />
-            </span>
-            <svg v-else class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
-              <rect x="2" y="3" width="12" height="10" rx="1.5" />
-              <path d="M2 6.5h12M6.5 6.5V13" />
-            </svg>
-            <span class="subtab-title">{{ dropPreviewTitle }}</span>
+              <span class="subtab-title">{{ dropPreviewTitle }}</span>
+            </div>
           </div>
         </div>
       </div>

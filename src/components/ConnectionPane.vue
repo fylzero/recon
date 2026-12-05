@@ -4,6 +4,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { confirm, open as openFile } from "@tauri-apps/plugin-dialog";
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, type Ref } from "vue";
 import * as api from "../api";
+import { vTabOverflow } from "../tabOverflow";
 import { SIDEBAR_MAX, SIDEBAR_MIN, useApp } from "../composables/useApp";
 import { useConnectionForm } from "../composables/useConnectionForm";
 import { registerInnerTabCloser, setLiveTitle, useTabs } from "../composables/useTabs";
@@ -862,16 +863,6 @@ function insertTableTab(tab: TableTab, afterId?: string, paneId?: string) {
 }
 
 /** Turns a vertical mouse wheel into horizontal scrolling while the pointer is over the tab strip. */
-function onSubtabWheel(event: WheelEvent) {
-  const strip = event.currentTarget as HTMLElement;
-  if (strip.scrollWidth <= strip.clientWidth || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
-    return;
-  }
-  event.preventDefault();
-  const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? strip.clientWidth : 1;
-  strip.scrollLeft += event.deltaY * scale;
-}
-
 /** Matches the `new-item-flash` animation in styles.css. */
 const TAB_FLASH_MS = 1800;
 const flashTabId = ref("");
@@ -887,17 +878,8 @@ function flashTab(id: string) {
   void nextTick(() => {
     const root = view.value === "sql" ? subtabBar.value : splitHost.value;
     const tab = root?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(id)}"]`);
-    const strip = tab?.closest(".subtab-bar");
-    if (!strip || !tab) {
-      return;
-    }
-    const box = strip.getBoundingClientRect();
-    const rect = tab.getBoundingClientRect();
-    if (rect.left < box.left) {
-      strip.scrollLeft -= box.left - rect.left + 8;
-    } else if (rect.right > box.right) {
-      strip.scrollLeft += rect.right - box.right + 8;
-    }
+    /* The strip's scroll padding keeps the tab clear of its faded edges. */
+    tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 }
 
@@ -3106,108 +3088,104 @@ onUnmounted(() => {
           @select="selectFromDiagram"
         />
         <section v-show="view !== 'history' && view !== 'diagram'" class="db-main">
-          <div
-            v-if="view === 'sql' && (viewTabs.length || showSavedTab)"
-            ref="subtabBar"
-            class="subtab-bar"
-            role="tablist"
-            @wheel="onSubtabWheel"
-          >
-            <div
-              v-if="showSavedTab"
-              class="subtab saved-tab"
-              :class="{ active: activeTabId === SAVED_TAB_ID }"
-              role="tab"
-              :aria-selected="activeTabId === SAVED_TAB_ID"
-              title="Saved queries for this connection"
-              @click="activeQueryTabId = SAVED_TAB_ID"
-            >
-              <svg class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M4 2.5h8a.5.5 0 0 1 .5.5v10.5L8 10.75 3.5 13.5V3a.5.5 0 0 1 .5-.5Z" />
-              </svg>
-              <span class="subtab-title">Saved queries</span>
-              <span class="file-count-badge">{{ connectionSaved.length.toLocaleString() }}</span>
-            </div>
-            <div
-              v-for="tab in viewTabs"
-              :key="tab.id"
-              class="subtab"
-              :class="{
-                active: activeTabId === tab.id,
-                query: tab.kind === 'query',
-                saved: Boolean(savedFor(tab)),
-                dirty: dirtyTabs.has(tab.id) || modifiedQueries.has(tab.id),
-                'tab-flash': flashTabId === tab.id,
-              }"
-              :data-tab-id="tab.id"
-              role="tab"
-              :aria-selected="activeTabId === tab.id"
-              :title="filterPopover?.tabId === tab.id ? undefined : tabTooltip(tab)"
-              @click="selectTab(tab)"
-              @dblclick="startTabRename(tab)"
-              @contextmenu="openTabMenu($event, tab)"
-              @auxclick.middle="closeTab(tab.id)"
-            >
-              <svg v-if="savedFor(tab)" class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M4 2.5h8a.5.5 0 0 1 .5.5v10.5L8 10.75 3.5 13.5V3a.5.5 0 0 1 .5-.5Z" />
-              </svg>
-              <svg v-else-if="tab.kind === 'query'" class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M5 4 1.5 8 5 12M11 4l3.5 4L11 12" />
-              </svg>
-              <span
-                v-else-if="filteredTabs.has(tab.id)"
-                class="subtab-filter"
-                :aria-label="`${filteredTabs.get(tab.id)?.count} ${filteredTabs.get(tab.id)?.count === 1 ? 'filter' : 'filters'} applied: ${filteredTabs.get(tab.id)?.summary}`"
-                @mouseenter="showFilterPopover($event, tab.id)"
-                @mouseleave="hideFilterPopover"
+          <div v-if="view === 'sql' && (viewTabs.length || showSavedTab)" class="subtab-strip">
+            <div ref="subtabBar" v-tab-overflow class="subtab-bar" role="tablist">
+              <div
+                v-if="showSavedTab"
+                class="subtab saved-tab"
+                :class="{ active: activeTabId === SAVED_TAB_ID }"
+                role="tab"
+                :aria-selected="activeTabId === SAVED_TAB_ID"
+                title="Saved queries for this connection"
+                @click="activeQueryTabId = SAVED_TAB_ID"
               >
                 <svg class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M2.5 3h11L9.2 8.2v4.3l-2.4 1.2V8.2L2.5 3Z" />
+                  <path d="M4 2.5h8a.5.5 0 0 1 .5.5v10.5L8 10.75 3.5 13.5V3a.5.5 0 0 1 .5-.5Z" />
                 </svg>
-                <span class="subtab-filter-dot" aria-hidden="true" />
-              </span>
-              <svg v-else class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <rect x="2" y="3" width="12" height="10" rx="1.5" />
-                <path d="M2 6.5h12M6.5 6.5V13" />
-              </svg>
-              <input
-                v-if="renamingTabId === tab.id"
-                v-model="renameValue"
-                class="subtab-rename"
-                type="text"
-                autocomplete="off"
-                spellcheck="false"
-                :data-rename-tab="tab.id"
-                :size="Math.max(renameValue.length, 4)"
-                :aria-label="`Rename ${tabTitle(tab)}`"
-                @click.stop
-                @dblclick.stop
-                @keydown.enter.prevent="commitTabRename"
-                @keydown.esc.stop.prevent="cancelTabRename"
-                @blur="commitTabRename"
-              />
-              <span v-else class="subtab-title">{{ tabTitle(tab) }}</span>
-              <button
-                class="subtab-close"
-                type="button"
-                :aria-label="`Close ${tabTitle(tab)}`"
-                @click.stop="closeTab(tab.id)"
-                @dblclick.stop
+                <span class="subtab-title">Saved queries</span>
+                <span class="file-count-badge">{{ connectionSaved.length.toLocaleString() }}</span>
+              </div>
+              <div
+                v-for="tab in viewTabs"
+                :key="tab.id"
+                class="subtab"
+                :class="{
+                  active: activeTabId === tab.id,
+                  query: tab.kind === 'query',
+                  saved: Boolean(savedFor(tab)),
+                  dirty: dirtyTabs.has(tab.id) || modifiedQueries.has(tab.id),
+                  'tab-flash': flashTabId === tab.id,
+                }"
+                :data-tab-id="tab.id"
+                role="tab"
+                :aria-selected="activeTabId === tab.id"
+                :title="filterPopover?.tabId === tab.id ? undefined : tabTooltip(tab)"
+                @click="selectTab(tab)"
+                @dblclick="startTabRename(tab)"
+                @contextmenu="openTabMenu($event, tab)"
+                @auxclick.middle="closeTab(tab.id)"
               >
-                <span v-if="dirtyTabs.has(tab.id) || modifiedQueries.has(tab.id)" class="dirty-dot" aria-hidden="true" />
-                <span class="subtab-close-icon">×</span>
+                <svg v-if="savedFor(tab)" class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4 2.5h8a.5.5 0 0 1 .5.5v10.5L8 10.75 3.5 13.5V3a.5.5 0 0 1 .5-.5Z" />
+                </svg>
+                <svg v-else-if="tab.kind === 'query'" class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M5 4 1.5 8 5 12M11 4l3.5 4L11 12" />
+                </svg>
+                <span
+                  v-else-if="filteredTabs.has(tab.id)"
+                  class="subtab-filter"
+                  :aria-label="`${filteredTabs.get(tab.id)?.count} ${filteredTabs.get(tab.id)?.count === 1 ? 'filter' : 'filters'} applied: ${filteredTabs.get(tab.id)?.summary}`"
+                  @mouseenter="showFilterPopover($event, tab.id)"
+                  @mouseleave="hideFilterPopover"
+                >
+                  <svg class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M2.5 3h11L9.2 8.2v4.3l-2.4 1.2V8.2L2.5 3Z" />
+                  </svg>
+                  <span class="subtab-filter-dot" aria-hidden="true" />
+                </span>
+                <svg v-else class="subtab-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <rect x="2" y="3" width="12" height="10" rx="1.5" />
+                  <path d="M2 6.5h12M6.5 6.5V13" />
+                </svg>
+                <input
+                  v-if="renamingTabId === tab.id"
+                  v-model="renameValue"
+                  class="subtab-rename"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  :data-rename-tab="tab.id"
+                  :size="Math.max(renameValue.length, 4)"
+                  :aria-label="`Rename ${tabTitle(tab)}`"
+                  @click.stop
+                  @dblclick.stop
+                  @keydown.enter.prevent="commitTabRename"
+                  @keydown.esc.stop.prevent="cancelTabRename"
+                  @blur="commitTabRename"
+                />
+                <span v-else class="subtab-title">{{ tabTitle(tab) }}</span>
+                <button
+                  class="subtab-close"
+                  type="button"
+                  :aria-label="`Close ${tabTitle(tab)}`"
+                  @click.stop="closeTab(tab.id)"
+                  @dblclick.stop
+                >
+                  <span v-if="dirtyTabs.has(tab.id) || modifiedQueries.has(tab.id)" class="dirty-dot" aria-hidden="true" />
+                  <span class="subtab-close-icon">×</span>
+                </button>
+              </div>
+              <button
+                v-if="view === 'sql'"
+                class="subtab-add"
+                type="button"
+                title="Open a new query tab"
+                aria-label="Open a new query tab"
+                @click="openQueryTab()"
+              >
+                +
               </button>
             </div>
-            <button
-              v-if="view === 'sql'"
-              class="subtab-add"
-              type="button"
-              title="Open a new query tab"
-              aria-label="Open a new query tab"
-              @click="openQueryTab()"
-            >
-              +
-            </button>
           </div>
           <div
             v-if="view === 'sql' && !viewTabs.length && !(showSavedTab && activeTabId === SAVED_TAB_ID)"

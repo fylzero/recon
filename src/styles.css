@@ -3754,41 +3754,25 @@ button.view-tab.active:hover:not(:disabled) {
   min-height: 0;
 }
 
+/*
+ * The strip holds the background and the ribbon line, so the tab row inside
+ * can fade its edges when it scrolls without fading them too.
+ */
+.subtab-strip {
+  flex: 0 0 auto;
+  min-width: 0;
+  background: var(--bg-well);
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
 .subtab-bar {
   display: flex;
   align-items: center;
   gap: 0.2rem;
-  flex: 0 0 auto;
-  /* Layout top is the visual bottom after the flip. That 1px is the ribbon line; the active tab overlaps it. */
-  padding: 1px 0.45rem 0.2rem;
+  /* The 1px at the bottom is the ribbon line; the active tab overlaps it. */
+  padding: 0.2rem 0.45rem 1px;
   overflow-x: auto;
   overflow-y: hidden;
-  background: var(--bg-well);
-  box-shadow: inset 0 1px 0 var(--border);
-  /* Puts the overflow scrollbar above the tabs. Children flip back so labels stay upright. */
-  transform: scaleY(-1);
-}
-
-.subtab-bar > * {
-  transform: scaleY(-1);
-}
-
-/* A custom scrollbar stays visible whenever the tabs overflow, unlike macOS's auto-hiding one. */
-.subtab-bar::-webkit-scrollbar {
-  height: 6px;
-}
-
-.subtab-bar::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.subtab-bar::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgb(var(--tint) / 0.16);
-}
-
-.subtab-bar::-webkit-scrollbar-thumb:hover {
-  background: rgb(var(--tint) / 0.28);
 }
 
 .subtab {
@@ -3816,8 +3800,8 @@ button.view-tab.active:hover:not(:disabled) {
 }
 
 .subtab.active {
-  /* Grow over the ribbon line without shifting the label. Layout top is the visual bottom. */
-  margin-top: -1px;
+  /* Grow over the ribbon line without shifting the label. */
+  margin-bottom: -1px;
   padding-bottom: calc(0.32rem + 1px);
   border-color: var(--border);
   background: var(--bg);
@@ -5834,7 +5818,7 @@ body.resizing-rows * {
   border-style: dashed;
 }
 
-.split-leaf-preview .subtab-bar {
+.split-leaf-preview .subtab-strip {
   pointer-events: none;
 }
 
@@ -5887,11 +5871,11 @@ body.resizing-rows * {
   overflow: hidden;
 }
 
-.table-pane-frame .subtab-bar {
+.table-pane-frame .subtab-strip {
   background: var(--bg-deep);
 }
 
-.table-pane-frame.focused .subtab-bar {
+.table-pane-frame.focused .subtab-strip {
   background: var(--bg-well);
 }
 
@@ -5903,7 +5887,7 @@ body.resizing-rows * {
   box-shadow: 0 0 0 1.5px var(--bg-deepest);
 }
 
-.table-pane-frame.drop-hover .subtab-bar {
+.table-pane-frame.drop-hover .subtab-strip {
   position: relative;
   z-index: 7;
 }
@@ -7041,4 +7025,57 @@ button.import-threshold-btn {
 .mongo-console-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/*
+ * A tab row with v-tab-overflow scrolls sideways like Dispatch's tab bar: it
+ * never shows a scrollbar, and an edge fades out while more tabs are past it,
+ * so it's clear the row scrolls that way. A tab scrolled into view stops clear
+ * of the fade.
+ */
+[data-tab-overflow] {
+  --fade-size: 48px;
+  --fade-start: 0px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--fade-size);
+}
+
+[data-tab-overflow]::-webkit-scrollbar {
+  display: none;
+}
+
+[data-tab-overflow][data-more-left],
+[data-tab-overflow][data-more-right] {
+  --fade-left: 0px;
+  --fade-right: 0px;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 var(--fade-start),
+    transparent var(--fade-start),
+    #000 calc(var(--fade-start) + var(--fade-left)),
+    #000 calc(100% - var(--fade-right)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 var(--fade-start),
+    transparent var(--fade-start),
+    #000 calc(var(--fade-start) + var(--fade-left)),
+    #000 calc(100% - var(--fade-right)),
+    transparent
+  );
+}
+
+[data-tab-overflow][data-more-left] {
+  --fade-left: var(--fade-size);
+}
+
+[data-tab-overflow][data-more-right] {
+  --fade-right: var(--fade-size);
+}
+
+/* Result tabs are small, so their fade is too. */
+.result-tabs[data-tab-overflow] {
+  --fade-size: 32px;
 }

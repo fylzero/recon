@@ -18,6 +18,7 @@ import { placeAtPoint, useDismiss, type PopoverPosition } from "../composables/u
 import DataGrid from "./DataGrid.vue";
 import ExportRowsDialog, { type ExportRowsSource } from "./ExportRowsDialog.vue";
 import GridFind from "./GridFind.vue";
+import { vTabOverflow } from "../tabOverflow";
 
 const FETCH_BLOCK = 500;
 const EDITOR_MIN = 80;
@@ -542,7 +543,7 @@ defineExpose({ insertText, getText, focus, run });
     <div class="split-handle" role="separator" aria-orientation="horizontal" @pointerdown="startResize" />
     <div class="query-results">
       <p v-if="runError" class="pane-error">{{ runError }}</p>
-      <div v-if="results.length > 1" class="result-tabs" role="tablist">
+      <div v-if="results.length > 1" v-tab-overflow class="result-tabs" role="tablist">
         <button
           v-for="(state, index) in results"
           :key="index"

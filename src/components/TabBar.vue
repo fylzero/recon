@@ -9,6 +9,7 @@ import { useTransfers } from "../composables/useTransfers";
 import { useUpdater } from "../composables/useUpdater";
 import { isMac } from "../platform";
 import DriverIcon from "./DriverIcon.vue";
+import { vTabOverflow } from "../tabOverflow";
 
 const { tabs, activeId, activate, closeTab, openChangelog, openSettings, isReorderable, moveTab } =
   useTabs();
@@ -128,7 +129,7 @@ onBeforeUnmount(() => {
     aria-label="Open views"
     data-tauri-drag-region
   >
-    <div ref="tabList" class="tab-list" :class="{ reordering: draggingId }" data-tauri-drag-region>
+    <div ref="tabList" v-tab-overflow class="tab-list" :class="{ reordering: draggingId }" data-tauri-drag-region>
       <div
         v-for="tab in tabs"
         :key="tab.id"

@@ -4,6 +4,7 @@ export type ConnectionViewTab = "tables" | "sql" | "diagram" | "history";
 
 <script setup lang="ts">
 import { shortcut } from "../platform";
+import { vTabOverflow } from "../tabOverflow";
 
 defineProps<{
   active: ConnectionViewTab;
@@ -19,7 +20,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="view-tabs connection-view-tabs">
+  <div v-tab-overflow class="view-tabs connection-view-tabs">
     <button
       class="view-tab view-tab-toggle"
       type="button"
