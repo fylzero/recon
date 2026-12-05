@@ -175,6 +175,14 @@ let applyTimer = 0;
 let debounceNext = false;
 let browseToken = "";
 let countToken = "";
+/*
+ * The row count depends only on the table and its filter, so it runs apart
+ * from the page loads: paging, sorting, or a new page size leave a running
+ * count alone. countId names the count that's current, and needsCount says a
+ * recount was asked for but its page load hasn't finished yet.
+ */
+let countId = 0;
+let needsCount = false;
 const suggestionCache = new Map<string, Promise<string[]>>();
 
 const filterColumns = computed<FilterColumn[] | null>(() => {
@@ -497,7 +505,8 @@ const rangeLabel = computed(() => {
   const last = offset.value + rows.value.length;
   let of = "";
   if (counting.value) {
-    of = " of …";
+    /* Spelled out: a bare "of …" reads like text cut off. */
+    of = ", counting…";
   } else if (countTimedOut.value) {
     of = " of ?";
   } else if (total.value !== null) {
@@ -526,14 +535,22 @@ function browseRequest(extra: Partial<BrowseRequest> = {}): BrowseRequest {
   };
 }
 
-function cancelRunning() {
-  for (const token of [browseToken, countToken]) {
-    if (token) {
-      void api.cancelBrowse(props.connectionId, token).catch(() => undefined);
-    }
+function cancelToken(token: string) {
+  if (token) {
+    void api.cancelBrowse(props.connectionId, token).catch(() => undefined);
   }
+}
+
+/** Stops the page load in flight, and the row count too when `count` is set. */
+function cancelRunning(count = false) {
+  cancelToken(browseToken);
   browseToken = "";
-  countToken = "";
+  if (count) {
+    cancelToken(countToken);
+    countToken = "";
+    countId++;
+    counting.value = false;
+  }
 }
 
 /** Backend filter errors arrive as JSON naming the condition that caused them. */
@@ -549,41 +566,43 @@ function filterErrorOf(message: string): { id: string | null; message: string } 
   }
 }
 
-async function loadCount(id: number) {
+async function loadCount() {
+  const id = ++countId;
   const token = newId("n");
   countToken = token;
+  total.value = null;
   counting.value = true;
   countTimedOut.value = false;
   try {
     const next = await api.countRows(props.connectionId, browseRequest({ requestId: token }), COUNT_TIMEOUT_MS);
-    if (id === requestId) {
+    if (id === countId) {
       total.value = next;
       countTimedOut.value = next === null;
     }
   } catch {
-    if (id === requestId) {
+    if (id === countId) {
       total.value = null;
     }
   } finally {
     if (countToken === token) {
       countToken = "";
     }
-    if (id === requestId) {
+    if (id === countId) {
       counting.value = false;
     }
   }
 }
 
 async function loadData(count = false, scrollToTop = true) {
-  cancelRunning();
+  cancelRunning(count);
+  if (count) {
+    needsCount = true;
+  }
   const id = ++requestId;
   const token = applied.value.wire ? newId("b") : "";
   browseToken = token;
   loading.value = true;
   error.value = "";
-  if (count) {
-    counting.value = false;
-  }
   try {
     const next = await api.browseTable(props.connectionId, browseRequest(token ? { requestId: token } : {}));
     if (id !== requestId) {
@@ -595,9 +614,10 @@ async function loadData(count = false, scrollToTop = true) {
     if (scrollToTop) {
       grid.value?.scrollToTop();
     }
-    if (count) {
-      total.value = null;
-      void loadCount(id);
+    /* A recount asked for by a load this one replaced still runs. */
+    if (needsCount) {
+      needsCount = false;
+      void loadCount();
     }
   } catch (err) {
     if (id !== requestId) {
@@ -1885,7 +1905,7 @@ onBeforeUnmount(() => {
   viewportObserver?.disconnect();
   window.clearTimeout(applyTimer);
   stopAutoRefreshTimer();
-  cancelRunning();
+  cancelRunning(true);
   if (dirty.value) {
     emit("changes", 0);
   }

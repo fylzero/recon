@@ -12,6 +12,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       "Settings › Appearance has a new Toast position setting. Pick any of nine spots in the window, from the corners to the center, for messages like “Copied” to pop up; choosing one shows a sample there. Toasts still start at the bottom left.",
       "When there are more tabs than fit, the tab bar no longer shows a scrollbar, matching Dispatch. An edge fades out while more tabs are past it, a mouse wheel scrolls the tabs sideways, and the tab you switch to scrolls into view clear of the fade.",
       "The query and table tabs under a connection work the same way: no scrollbar above them, faded edges while more tabs are past them, and a wheel that scrolls them sideways. So do the Tables, SQL, Diagram, and History tabs and the result tabs under a query when the window is too narrow for them.",
+      "The row count under a table no longer gets stuck at “Rows 1–300 of …”. Paging, sorting, or picking another page size while Recon was still counting stopped the count, and the label never showed the total. The count now keeps going, and while it runs the label says “counting…” instead of an ellipsis that looked cut off.",
     ],
   },
   {
