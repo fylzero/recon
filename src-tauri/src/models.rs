@@ -63,6 +63,19 @@ pub fn sanitize_temperature_unit(value: &str) -> String {
     }
 }
 
+fn default_toast_position() -> String {
+    "bottom-left".into()
+}
+
+/// One of the nine spots in src/toastPosition.ts; anything else is bottom left.
+pub fn sanitize_toast_position(value: &str) -> String {
+    match value.trim() {
+        value @ ("top-left" | "top-center" | "top-right" | "middle-left" | "middle-center"
+        | "middle-right" | "bottom-left" | "bottom-center" | "bottom-right") => value.into(),
+        _ => default_toast_position(),
+    }
+}
+
 fn default_theme() -> String {
     "system".into()
 }
@@ -474,6 +487,10 @@ pub struct AppData {
     /// Unit for machine temperatures: "fahrenheit" or "celsius".
     #[serde(default = "default_temperature_unit")]
     pub temperature_unit: String,
+    /// Where toasts show in the window: "top-left", "middle-center",
+    /// "bottom-right" and so on, nine in all.
+    #[serde(default = "default_toast_position")]
+    pub toast_position: String,
     #[serde(default)]
     pub window: Option<WindowState>,
 }
@@ -503,6 +520,7 @@ impl Default for AppData {
             auto_check_updates: true,
             machine_stats: false,
             temperature_unit: default_temperature_unit(),
+            toast_position: default_toast_position(),
             window: None,
         }
     }
@@ -567,6 +585,7 @@ pub struct PreferencesPatch {
     pub auto_check_updates: Option<bool>,
     pub machine_stats: Option<bool>,
     pub temperature_unit: Option<String>,
+    pub toast_position: Option<String>,
 }
 
 #[cfg(test)]

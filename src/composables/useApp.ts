@@ -7,6 +7,7 @@ import type {
   ConnectionGroup,
   NotificationMode,
   TemperatureUnit,
+  ToastPosition,
   PreferencesPatch,
   S3Location,
   SavedQuery,
@@ -29,6 +30,7 @@ import {
   windowFocused,
 } from "../notifications";
 import { sanitizeTheme, themePreference } from "../theme";
+import { DEFAULT_TOAST_POSITION, sanitizeToastPosition } from "../toastPosition";
 
 export const DEFAULT_PAGE_SIZE = 300;
 export const DEFAULT_QUERY_ROW_LIMIT = 10_000;
@@ -65,6 +67,7 @@ const multithreadedImport = ref(true);
 const machineStats = ref(false);
 const autoCheckUpdates = ref(true);
 const temperatureUnit = ref<TemperatureUnit>("fahrenheit");
+const toastPosition = ref<ToastPosition>(DEFAULT_TOAST_POSITION);
 const notifications = ref<NotificationMode>("background");
 const windowState = ref<WindowState | null>(null);
 const toastMessage = ref("");
@@ -153,6 +156,7 @@ export function useApp() {
     machineStats.value = data.machineStats ?? false;
     autoCheckUpdates.value = data.autoCheckUpdates ?? true;
     temperatureUnit.value = data.temperatureUnit === "celsius" ? "celsius" : "fahrenheit";
+    toastPosition.value = sanitizeToastPosition(data.toastPosition);
     notifications.value = sanitizeNotificationMode(data.notifications);
     windowState.value = data.window ?? null;
   }
@@ -514,6 +518,7 @@ export function useApp() {
     multithreadedImport,
     machineStats,
     temperatureUnit,
+    toastPosition,
     notifications,
     autoCheckUpdates,
     windowState,

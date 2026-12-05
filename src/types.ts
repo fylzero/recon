@@ -1,5 +1,6 @@
 import type { WireNode } from "./filters/compile";
 import type { FilterKind } from "./filters/model";
+import type { ToastPosition } from "./toastPosition";
 
 export type Driver = "mysql" | "postgres" | "sqlite" | "mssql" | "redis" | "mongodb";
 export type SslMode = "disable" | "prefer" | "require" | "verify-ca" | "verify-full";
@@ -178,6 +179,8 @@ export interface AppData {
   autoCheckUpdates?: boolean;
   machineStats?: boolean;
   temperatureUnit?: TemperatureUnit;
+  /** Where toasts show in the window: one of nine spots. */
+  toastPosition?: ToastPosition;
   window?: WindowState;
 }
 
@@ -230,6 +233,7 @@ export type TransferSource =
 export type NotificationMode = "background" | "always" | "off";
 
 export type TemperatureUnit = "fahrenheit" | "celsius";
+export type { ToastPosition } from "./toastPosition";
 
 export type ThemePreference = "system" | "light" | "dark";
 
@@ -254,6 +258,8 @@ export interface PreferencesPatch {
   autoCheckUpdates?: boolean;
   machineStats?: boolean;
   temperatureUnit?: TemperatureUnit;
+  /** Where toasts show in the window: one of nine spots. */
+  toastPosition?: ToastPosition;
 }
 
 export interface BytesCell {

@@ -828,6 +828,21 @@ mod tests {
     }
 
     #[test]
+    fn toasts_default_to_bottom_left() {
+        use crate::models::{sanitize_toast_position, AppData, PreferencesPatch};
+
+        let parsed: AppData = serde_json::from_str("{}").unwrap();
+        assert_eq!(parsed.toast_position, "bottom-left");
+        let stored = serde_json::to_value(AppData::default()).unwrap();
+        assert_eq!(stored["toastPosition"], "bottom-left");
+        let top: PreferencesPatch =
+            serde_json::from_str(r#"{"toastPosition":"top-right"}"#).unwrap();
+        assert_eq!(top.toast_position.as_deref(), Some("top-right"));
+        assert_eq!(sanitize_toast_position(" middle-center "), "middle-center");
+        assert_eq!(sanitize_toast_position("corner"), "bottom-left");
+    }
+
+    #[test]
     fn utilization_is_busy_share_of_ticks() {
         assert_eq!(utilization(25, 100), 75.0);
         assert_eq!(utilization(0, 0), 0.0);

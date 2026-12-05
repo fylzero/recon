@@ -45,6 +45,7 @@ const {
   pauseToast,
   resumeToast,
   showToast,
+  toastPosition,
   findConnection,
   editorFontFamily,
   editorFontSize,
@@ -224,6 +225,7 @@ watch([groups, standaloneConnections], () => {
         v-if="toastMessage"
         :message="toastMessage"
         :kind="toastKind"
+        :position="toastPosition"
         @dismiss="dismissToast"
         @pause="pauseToast"
         @resume="resumeToast"

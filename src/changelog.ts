@@ -6,6 +6,13 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: "1.21.0",
+    date: "December 4, 2026",
+    notes: [
+      "Settings › Appearance has a new Toast position setting. Pick any of nine spots in the window, from the corners to the center, for messages like “Copied” to pop up; choosing one shows a sample there. Toasts still start at the bottom left.",
+    ],
+  },
+  {
     version: "1.20.3",
     date: "November 28, 2026",
     notes: [

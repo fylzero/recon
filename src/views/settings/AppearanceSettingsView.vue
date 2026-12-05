@@ -13,7 +13,9 @@ import {
   formatFontSize,
   isPresetFont,
 } from "../../fonts";
+import ToastPositionPicker from "../../components/ToastPositionPicker.vue";
 import { THEME_OPTIONS } from "../../theme";
+import type { ToastPosition } from "../../toastPosition";
 import type { PreferencesPatch } from "../../types";
 
 const {
@@ -24,6 +26,7 @@ const {
   gridFontSize,
   listFontFamily,
   listFontSize,
+  toastPosition,
   savePreferences,
   previewPreferences,
   showToast,
@@ -50,6 +53,16 @@ const listFont = useCustomFont(listFontFamily, LIST_FONT_OPTIONS);
 async function save(patch: PreferencesPatch) {
   try {
     await savePreferences(patch);
+  } catch (err) {
+    showToast(String(err), "error");
+  }
+}
+
+/* Shows a toast where the new spot is, so the choice can be seen right away. */
+async function setToastPosition(position: ToastPosition) {
+  try {
+    await savePreferences({ toastPosition: position });
+    showToast("Toasts will show here.");
   } catch (err) {
     showToast(String(err), "error");
   }
@@ -95,7 +108,7 @@ function sliderValue(event: Event) {
       <div class="settings-header">
         <div>
           <div class="brand">Appearance</div>
-          <p class="muted tiny">Theme, fonts, and text sizes.</p>
+          <p class="muted tiny">Theme, where toasts show, fonts, and text sizes.</p>
         </div>
       </div>
 
@@ -117,6 +130,13 @@ function sliderValue(event: Event) {
               {{ option.label }}
             </button>
           </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-copy">
+            <h3>Toast position</h3>
+            <p class="muted tiny">Where messages like “Copied” pop up in the window.</p>
+          </div>
+          <ToastPositionPicker :model-value="toastPosition" @update:model-value="setToastPosition" />
         </div>
         <div class="settings-row" :class="{ 'settings-row-stacked': editorFont.usingCustom.value }">
           <div class="settings-row-copy">
