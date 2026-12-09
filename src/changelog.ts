@@ -6,6 +6,21 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: "1.22.0",
+    date: "December 9, 2026",
+    notes: [
+      "The connection form is shorter. It asks only for what most connections need: host, port, user, database, and password. The sign-in method, SSL or TLS, certificates, and options like MySQL's clear-text password are now in an Advanced section that starts closed.",
+      "Advanced's header shows what those settings are, like “Password · SSL Prefer” or “AWS IAM · Verify CA”, so you can check them without opening it. It opens on its own when you edit a connection that uses any of them, or when one of them needs fixing.",
+      "For Redis, the form asks for host, port, and password, and the ACL user and database number are under Advanced. For MongoDB, the auth database and TLS are.",
+      "Connect through an SSH tunnel is now a section with a switch. Turning it on opens the SSH settings inside it.",
+      "The option to save the password moved up beside the Password label, which makes the form one row shorter.",
+      "Checkboxes in the connection form and in dialogs like Import and Export are a little bigger and easier to click.",
+      "The color picker beside a connection's name gets a green border while it's selected, like the text fields.",
+      "Switching a MongoDB connection to Connection string no longer shows an error before you've typed anything.",
+      "Recon is built on newer versions of Tauri and its other libraries.",
+    ],
+  },
+  {
     version: "1.21.0",
     date: "December 4, 2026",
     notes: [

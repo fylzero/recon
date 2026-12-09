@@ -209,7 +209,8 @@ const sourceReady = computed(() => {
 });
 
 const redisDatabaseValid = computed(() => !isRedis.value || /^\d*$/.test(database.value.trim()));
-const uriValid = computed(() => !usesUri.value || /^mongodb(\+srv)?:\/\/[^\s]+$/.test(uri.value.trim()));
+// An empty string isn't flagged: Connect stays off until one is typed, since canSubmit needs it.
+const uriValid = computed(() => !usesUri.value || !uri.value.trim() || /^mongodb(\+srv)?:\/\/[^\s]+$/.test(uri.value.trim()));
 
 const canSubmit = computed(() =>
   isSqlite.value
@@ -227,6 +228,70 @@ const canSubmit = computed(() =>
           !clientCertIncomplete.value &&
           !httpBlocked.value,
       ),
+);
+
+/** Opens Advanced when a saved connection uses any setting kept there. */
+function hasAdvancedSettings(entry: ConnectionEntry | null) {
+  if (!entry || entry.driver === "sqlite") {
+    return false;
+  }
+  const simple = entry.driver === "redis" || entry.driver === "mongodb";
+  return Boolean(
+    (entry.passwordSource ?? "password") !== "password" ||
+      (entry.sslMode && entry.sslMode !== (simple ? "disable" : "prefer")) ||
+      entry.cleartextAuth ||
+      entry.sslCertPath ||
+      entry.authDatabase ||
+      (entry.driver === "redis" && (entry.user || entry.database)),
+  );
+}
+
+const showAdvanced = ref(hasAdvancedSettings(initial));
+
+const SIGN_IN_LABELS: Record<PasswordSource, string> = {
+  password: "Password",
+  none: "No password",
+  "aws-iam": "AWS IAM",
+  command: "Password command",
+};
+
+const SSL_LABELS: Record<SslMode, string> = {
+  disable: "SSL off",
+  prefer: "SSL Prefer",
+  require: "SSL Require",
+  "verify-ca": "Verify CA",
+  "verify-full": "Verify CA and host",
+};
+
+/** What Advanced is set to, shown in its header while it's closed. */
+const advancedSummary = computed(() => {
+  const parts = [SIGN_IN_LABELS[passwordSource.value]];
+  if (simpleTls.value) {
+    const off = usesUri.value ? "TLS from string" : "TLS off";
+    parts.push({ disable: off, require: "TLS on", "verify-full": "TLS verified" }[sslMode.value as string] ?? off);
+  } else {
+    parts.push(SSL_LABELS[sslMode.value]);
+  }
+  if (requiresTls.value && useClientCert.value) parts.push("Client cert");
+  if (usesCleartext.value && !usesIam.value) parts.push("Clear text");
+  if (isRedis.value && user.value.trim()) parts.push(`User ${user.value.trim()}`);
+  if (isRedis.value && database.value.trim()) parts.push(`DB ${database.value.trim()}`);
+  if (isMongo.value && !usesUri.value && authDatabase.value.trim()) parts.push(`Auth ${authDatabase.value.trim()}`);
+  return parts.join(" · ");
+});
+
+// A problem with a setting under Advanced opens it, so the field at fault is in view.
+watch(
+  () =>
+    !redisDatabaseValid.value ||
+    iamBlocked.value ||
+    hostCheckBlocked.value ||
+    cleartextBlocked.value ||
+    clientCertIncomplete.value ||
+    httpBlocked.value,
+  (blocked) => {
+    if (blocked) showAdvanced.value = true;
+  },
 );
 
 const usesSshPassword = computed(
@@ -293,6 +358,8 @@ watch(driver, (next, previous) => {
   }
   if (next === "redis") {
     if (/^\d*$/.test(database.value.trim()) === false) database.value = "";
+    // Redis keeps its user and database under Advanced, so show what carried over.
+    if (user.value.trim() || database.value.trim()) showAdvanced.value = true;
   } else if (previous === "redis") {
     if (/^\d+$/.test(database.value.trim())) database.value = "";
   }
@@ -792,40 +859,40 @@ async function submit(connectAfter: boolean) {
               <input v-model.number="port" type="number" min="1" max="65535" />
             </label>
           </template>
-          <label class="modal-label">
-            <span class="muted tiny">{{ isRedis ? "User (ACL)" : "User" }}</span>
-            <input
-              v-model="user"
-              type="text"
-              spellcheck="false"
-              autocomplete="off"
-              :placeholder="isRedis ? 'default' : isMongo ? 'Optional' : defaultUser(driver)"
-            />
-          </label>
-          <label class="modal-label">
-            <span class="muted tiny">Authentication</span>
-            <select v-model="passwordSource">
-              <option value="password">Password</option>
-              <option value="none">No password</option>
-              <option v-if="driver !== 'mssql' && !simpleTls" value="aws-iam">AWS IAM</option>
-              <option value="command">Password command</option>
-            </select>
-          </label>
-          <template v-if="passwordSource === 'password'">
-            <label class="modal-label span-2">
-              <span class="muted tiny">Password</span>
+          <template v-if="!isRedis">
+            <label class="modal-label">
+              <span class="muted tiny">User</span>
               <input
+                v-model="user"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                :placeholder="isMongo ? 'Optional' : defaultUser(driver)"
+              />
+            </label>
+            <label class="modal-label">
+              <span class="muted tiny">{{ isMongo ? "Default database" : "Database" }}</span>
+              <input v-model="database" type="text" spellcheck="false" placeholder="Optional" />
+            </label>
+          </template>
+          <template v-if="passwordSource === 'password'">
+            <div class="modal-label span-2">
+              <div class="label-row">
+                <label class="muted tiny" for="connection-password">Password</label>
+                <label class="checkbox-row tiny" :title="`Save password in the ${secretStoreFullName}`">
+                  <input v-model="savePassword" type="checkbox" />
+                  <span>Save in {{ secretStoreName }}</span>
+                </label>
+              </div>
+              <input
+                id="connection-password"
                 v-model="password"
                 type="password"
                 autocomplete="new-password"
                 :placeholder="passwordPlaceholder"
                 :disabled="!savePassword"
               />
-            </label>
-            <label class="checkbox-row span-2">
-              <input v-model="savePassword" type="checkbox" />
-              <span>Save password in the {{ secretStoreFullName }}</span>
-            </label>
+            </div>
           </template>
           <template v-else-if="passwordSource === 'aws-iam'">
             <label class="modal-label">
@@ -857,226 +924,263 @@ async function submit(connectAfter: boolean) {
             </label>
             <p class="muted tiny span-2 ssh-hint">{{ passwordCommandShell }}</p>
           </template>
-          <label class="modal-label">
-            <span class="muted tiny">{{ isRedis ? "Database number" : isMongo ? "Default database" : "Database" }}</span>
-            <input
-              v-model="database"
-              type="text"
-              :inputmode="isRedis ? 'numeric' : undefined"
-              spellcheck="false"
-              :placeholder="isRedis ? '0' : 'Optional'"
-            />
-          </label>
-          <label v-if="isMongo && !usesUri" class="modal-label">
-            <span class="muted tiny">Auth database</span>
-            <input v-model="authDatabase" type="text" spellcheck="false" autocomplete="off" placeholder="admin" />
-          </label>
-          <label v-if="simpleTls" class="modal-label">
-            <span class="muted tiny">TLS</span>
-            <select v-model="sslMode">
-              <option value="disable">{{ usesUri ? "As the connection string says" : "Off" }}</option>
-              <option value="require">On, without verifying the certificate</option>
-              <option value="verify-full">On, verify the certificate and host name</option>
-            </select>
-          </label>
-          <label v-else class="modal-label">
-            <span class="muted tiny">SSL</span>
-            <select v-model="sslMode">
-              <option value="prefer">Prefer</option>
-              <option value="require">Require</option>
-              <option value="verify-ca">Verify CA</option>
-              <option value="verify-full">Verify CA and host name</option>
-              <option value="disable">Disable</option>
-            </select>
-          </label>
-          <p v-if="!redisDatabaseValid" class="settings-error span-2">The Redis database is a number, like 0.</p>
-          <p v-if="iamBlocked" class="settings-error span-2">AWS IAM logins need SSL set to Require or Verify.</p>
-          <p v-if="hostCheckBlocked" class="settings-error span-2">
-            {{
-              simpleTls
-                ? "The host name can't be checked through an SSH tunnel. Turn TLS on without verifying instead."
-                : "The host name can't be checked through an SSH tunnel. Set SSL to Verify CA instead."
-            }}
-          </p>
-          <template v-if="verifiesCertificate">
-            <label class="modal-label span-2">
-              <span class="muted tiny">CA certificate</span>
-              <div class="file-picker">
-                <input
-                  v-model="sslCaPath"
-                  type="text"
-                  spellcheck="false"
-                  placeholder="File, https:// URL, or s3:// URI"
-                />
-                <button class="ghost" type="button" @click="browseCertificate('ca', 'Choose CA certificate')">
-                  Browse…
-                </button>
-                <button v-if="!isRedis" class="ghost" type="button" @click="useRdsBundle">AWS RDS bundle</button>
-              </div>
-            </label>
-            <p class="muted tiny span-2 ssh-hint">
-              Leave empty to use the public certificate authorities. AWS RDS bundle uses AWS's global bundle for
-              RDS and Aurora, downloaded each time Recon connects so it stays current.
-            </p>
-          </template>
-          <template v-if="requiresTls">
-            <label class="checkbox-row span-2">
-              <input v-model="useClientCert" type="checkbox" />
-              <span>Sign in with a client certificate</span>
-            </label>
-            <template v-if="useClientCert">
-              <label class="modal-label span-2">
-                <span class="muted tiny">Client certificate</span>
-                <div class="file-picker">
-                  <input
-                    v-model="sslCertPath"
-                    type="text"
-                    spellcheck="false"
-                    placeholder="File, https:// URL, or s3:// URI"
-                  />
-                  <button
-                    class="ghost"
-                    type="button"
-                    @click="browseCertificate('cert', 'Choose client certificate')"
-                  >
-                    Browse…
-                  </button>
-                </div>
-              </label>
-              <label class="modal-label span-2">
-                <span class="muted tiny">Client key</span>
-                <div class="file-picker">
-                  <input
-                    v-model="sslKeyPath"
-                    type="text"
-                    spellcheck="false"
-                    placeholder="File, https:// URL, or s3:// URI"
-                  />
-                  <button class="ghost" type="button" @click="browseCertificate('key', 'Choose client key')">
-                    Browse…
-                  </button>
-                </div>
-              </label>
-            </template>
-          </template>
-          <p v-if="httpBlocked" class="settings-error span-2">
-            Certificates can't be downloaded over http://, since anyone on the network could swap them. Use
-            https://.
-          </p>
-          <template v-if="readsFromS3 && !usesIam">
-            <label class="modal-label">
-              <span class="muted tiny">AWS region</span>
-              <input v-model="awsRegion" type="text" spellcheck="false" autocomplete="off" placeholder="Optional" />
-            </label>
-            <AwsProfileField v-model="awsProfile" :profiles="awsProfiles" :loading="!awsProfilesLoaded" />
-            <p class="muted tiny span-2 ssh-hint">
-              The AWS CLI (aws s3 cp) reads files from S3 each time Recon connects, and keeps keys in memory
-              only. For SSO profiles, run aws sso login first.
-            </p>
-          </template>
-          <template v-if="driver === 'mysql' && passwordSource !== 'aws-iam' && passwordSource !== 'none'">
-            <label class="checkbox-row span-2">
-              <input v-model="cleartextAuth" type="checkbox" />
-              <span>Send password in clear text</span>
-            </label>
-            <p v-if="cleartextBlocked" class="settings-error span-2">
-              Set SSL to Require or Verify, or connect through an SSH tunnel, to send the password in clear text.
-            </p>
-            <p v-else-if="cleartextAuth" class="muted tiny span-2 ssh-hint">
-              For servers that check passwords with PAM, LDAP, or AWS IAM (mysql_clear_password).
-            </p>
-          </template>
 
-          <p v-if="usesUri" class="muted tiny span-2 ssh-hint ssh-toggle">
-            A connection string can't go through an SSH tunnel. To use one, switch to Host and port.
-          </p>
-          <label v-else class="checkbox-row span-2 ssh-toggle">
-            <input v-model="sshEnabled" type="checkbox" />
-            <span>Connect through an SSH tunnel</span>
-          </label>
-          <template v-if="useSsh">
-            <p class="muted tiny span-2 ssh-hint">
-              Host and port above are resolved from the SSH server, so 127.0.0.1 means the SSH host itself.
-            </p>
-            <p v-if="isMongo" class="muted tiny span-2 ssh-hint">
-              Recon talks to this one server directly. For a replica set, use the primary's host to make changes.
-            </p>
-            <label class="modal-label">
-              <span class="muted tiny">SSH host</span>
-              <input
-                v-model="sshHost"
-                type="text"
-                spellcheck="false"
-                autocomplete="off"
-                list="ssh-config-hosts"
-                :placeholder="sshHosts.length ? 'Host or ~/.ssh/config alias' : 'bastion.example.com'"
-              />
-              <datalist id="ssh-config-hosts">
-                <option v-for="alias in sshHosts" :key="alias" :value="alias" />
-              </datalist>
-            </label>
-            <label class="modal-label port-field">
-              <span class="muted tiny">SSH port</span>
-              <input v-model.number="sshPort" type="number" min="1" max="65535" />
-            </label>
-            <label class="modal-label">
-              <span class="muted tiny">SSH user</span>
-              <input v-model="sshUser" type="text" spellcheck="false" autocomplete="off" placeholder="deploy" />
-            </label>
-            <label class="modal-label">
-              <span class="muted tiny">Authentication</span>
-              <select v-model="sshAuth">
-                <option value="password">Password</option>
-                <option value="key">Private key</option>
-                <option value="agent">SSH agent</option>
-              </select>
-            </label>
-            <p v-if="sshConfigHint" class="muted tiny span-2 ssh-hint">{{ sshConfigHint }}</p>
-            <label v-if="sshAuth === 'key'" class="modal-label span-2">
-              <span class="muted tiny">Private key</span>
-              <div class="file-picker">
-                <select v-if="sshKeys.length" v-model="keyChoice">
-                  <option v-for="key in sshKeys" :key="key" :value="key">{{ key }}</option>
-                  <option value="">Other file…</option>
+          <div class="form-card span-2">
+            <button
+              class="form-disclosure"
+              type="button"
+              :aria-expanded="showAdvanced"
+              aria-controls="connection-advanced"
+              @click="showAdvanced = !showAdvanced"
+            >
+              <svg class="filter-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" /></svg>
+              Advanced
+              <span v-if="!showAdvanced" class="form-card-summary">{{ advancedSummary }}</span>
+            </button>
+            <div v-if="showAdvanced" id="connection-advanced" class="form-grid">
+              <label class="modal-label">
+                <span class="muted tiny">Sign in with</span>
+                <select v-model="passwordSource">
+                  <option value="password">Password</option>
+                  <option value="none">No password</option>
+                  <option v-if="driver !== 'mssql' && !simpleTls" value="aws-iam">AWS IAM</option>
+                  <option value="command">Password command</option>
                 </select>
+              </label>
+              <label v-if="simpleTls" class="modal-label">
+                <span class="muted tiny">TLS</span>
+                <select v-model="sslMode">
+                  <option value="disable">{{ usesUri ? "As the connection string says" : "Off" }}</option>
+                  <option value="require">On, without verifying the certificate</option>
+                  <option value="verify-full">On, verify the certificate and host name</option>
+                </select>
+              </label>
+              <label v-else class="modal-label">
+                <span class="muted tiny">SSL</span>
+                <select v-model="sslMode">
+                  <option value="prefer">Prefer</option>
+                  <option value="require">Require</option>
+                  <option value="verify-ca">Verify CA</option>
+                  <option value="verify-full">Verify CA and host name</option>
+                  <option value="disable">Disable</option>
+                </select>
+              </label>
+              <template v-if="isRedis">
+                <label class="modal-label">
+                  <span class="muted tiny">User (ACL)</span>
+                  <input v-model="user" type="text" spellcheck="false" autocomplete="off" placeholder="default" />
+                </label>
+                <label class="modal-label">
+                  <span class="muted tiny">Database number</span>
+                  <input v-model="database" type="text" inputmode="numeric" spellcheck="false" placeholder="0" />
+                </label>
+              </template>
+              <label v-if="isMongo && !usesUri" class="modal-label">
+                <span class="muted tiny">Auth database</span>
+                <input v-model="authDatabase" type="text" spellcheck="false" autocomplete="off" placeholder="admin" />
+              </label>
+              <p v-if="!redisDatabaseValid" class="settings-error span-2">The Redis database is a number, like 0.</p>
+              <p v-if="iamBlocked" class="settings-error span-2">AWS IAM logins need SSL set to Require or Verify.</p>
+              <p v-if="hostCheckBlocked" class="settings-error span-2">
+                {{
+                  simpleTls
+                    ? "The host name can't be checked through an SSH tunnel. Turn TLS on without verifying instead."
+                    : "The host name can't be checked through an SSH tunnel. Set SSL to Verify CA instead."
+                }}
+              </p>
+              <template v-if="verifiesCertificate">
+                <label class="modal-label span-2">
+                  <span class="muted tiny">CA certificate</span>
+                  <div class="file-picker">
+                    <input
+                      v-model="sslCaPath"
+                      type="text"
+                      spellcheck="false"
+                      placeholder="File, https:// URL, or s3:// URI"
+                    />
+                    <button class="ghost" type="button" @click="browseCertificate('ca', 'Choose CA certificate')">
+                      Browse…
+                    </button>
+                    <button v-if="!isRedis" class="ghost" type="button" @click="useRdsBundle">AWS RDS bundle</button>
+                  </div>
+                </label>
+                <p class="muted tiny span-2 ssh-hint">
+                  Leave empty to use the public certificate authorities. AWS RDS bundle uses AWS's global bundle for
+                  RDS and Aurora, downloaded each time Recon connects so it stays current.
+                </p>
+              </template>
+              <template v-if="requiresTls">
+                <label class="checkbox-row span-2">
+                  <input v-model="useClientCert" type="checkbox" />
+                  <span>Sign in with a client certificate</span>
+                </label>
+                <template v-if="useClientCert">
+                  <label class="modal-label span-2">
+                    <span class="muted tiny">Client certificate</span>
+                    <div class="file-picker">
+                      <input
+                        v-model="sslCertPath"
+                        type="text"
+                        spellcheck="false"
+                        placeholder="File, https:// URL, or s3:// URI"
+                      />
+                      <button
+                        class="ghost"
+                        type="button"
+                        @click="browseCertificate('cert', 'Choose client certificate')"
+                      >
+                        Browse…
+                      </button>
+                    </div>
+                  </label>
+                  <label class="modal-label span-2">
+                    <span class="muted tiny">Client key</span>
+                    <div class="file-picker">
+                      <input
+                        v-model="sslKeyPath"
+                        type="text"
+                        spellcheck="false"
+                        placeholder="File, https:// URL, or s3:// URI"
+                      />
+                      <button class="ghost" type="button" @click="browseCertificate('key', 'Choose client key')">
+                        Browse…
+                      </button>
+                    </div>
+                  </label>
+                </template>
+              </template>
+              <p v-if="httpBlocked" class="settings-error span-2">
+                Certificates can't be downloaded over http://, since anyone on the network could swap them. Use
+                https://.
+              </p>
+              <template v-if="readsFromS3 && !usesIam">
+                <label class="modal-label">
+                  <span class="muted tiny">AWS region</span>
+                  <input v-model="awsRegion" type="text" spellcheck="false" autocomplete="off" placeholder="Optional" />
+                </label>
+                <AwsProfileField v-model="awsProfile" :profiles="awsProfiles" :loading="!awsProfilesLoaded" />
+                <p class="muted tiny span-2 ssh-hint">
+                  The AWS CLI (aws s3 cp) reads files from S3 each time Recon connects, and keeps keys in memory
+                  only. For SSO profiles, run aws sso login first.
+                </p>
+              </template>
+              <template v-if="driver === 'mysql' && passwordSource !== 'aws-iam' && passwordSource !== 'none'">
+                <label class="checkbox-row span-2">
+                  <input v-model="cleartextAuth" type="checkbox" />
+                  <span>Send password in clear text</span>
+                </label>
+                <p v-if="cleartextBlocked" class="settings-error span-2">
+                  Set SSL to Require or Verify, or connect through an SSH tunnel, to send the password in clear text.
+                </p>
+                <p v-else-if="cleartextAuth" class="muted tiny span-2 ssh-hint">
+                  For servers that check passwords with PAM, LDAP, or AWS IAM (mysql_clear_password).
+                </p>
+              </template>
+            </div>
+          </div>
+
+          <div class="form-card span-2">
+            <button
+              class="form-disclosure form-card-switch"
+              type="button"
+              role="switch"
+              :aria-checked="useSsh"
+              :disabled="usesUri"
+              aria-controls="connection-ssh"
+              @click="sshEnabled = !sshEnabled"
+            >
+              Connect through an SSH tunnel
+              <span class="history-switch" :class="{ on: useSsh }" aria-hidden="true">
+                <span class="history-switch-track"><span class="history-switch-knob" /></span>
+              </span>
+            </button>
+            <p v-if="usesUri" class="muted tiny ssh-hint form-card-note">
+              A connection string can't go through an SSH tunnel. To use one, switch to Host and port.
+            </p>
+            <div v-if="useSsh" id="connection-ssh" class="form-grid">
+              <p class="muted tiny span-2 ssh-hint">
+                Host and port above are resolved from the SSH server, so 127.0.0.1 means the SSH host itself.
+              </p>
+              <p v-if="isMongo" class="muted tiny span-2 ssh-hint">
+                Recon talks to this one server directly. For a replica set, use the primary's host to make changes.
+              </p>
+              <label class="modal-label">
+                <span class="muted tiny">SSH host</span>
                 <input
-                  v-if="!sshKeys.length || !keyChoice"
-                  v-model="sshKeyPath"
+                  v-model="sshHost"
                   type="text"
                   spellcheck="false"
-                  placeholder="~/.ssh/id_ed25519"
+                  autocomplete="off"
+                  list="ssh-config-hosts"
+                  :placeholder="sshHosts.length ? 'Host or ~/.ssh/config alias' : 'bastion.example.com'"
                 />
-                <button class="ghost" type="button" @click="browseKey">Browse…</button>
-              </div>
-            </label>
-            <label v-if="sshAuth !== 'agent'" class="modal-label span-2">
-              <span class="muted tiny">{{ sshSecretLabel }}</span>
-              <input
-                v-model="sshSecret"
-                type="password"
-                autocomplete="new-password"
-                :placeholder="sshSecretPlaceholder"
-              />
-            </label>
-            <p v-else class="muted tiny span-2 ssh-hint">
-              Uses the keys loaded in your SSH agent (ssh-add). Unknown hosts are added to ~/.ssh/known_hosts.
-            </p>
-            <template v-if="sshAuth !== 'password'">
-              <label class="checkbox-row span-2">
-                <input v-model="sshAlsoPassword" type="checkbox" />
-                <span>Server also asks for a password</span>
+                <datalist id="ssh-config-hosts">
+                  <option v-for="alias in sshHosts" :key="alias" :value="alias" />
+                </datalist>
               </label>
-              <label v-if="sshAlsoPassword" class="modal-label span-2">
-                <span class="muted tiny">SSH password</span>
+              <label class="modal-label port-field">
+                <span class="muted tiny">SSH port</span>
+                <input v-model.number="sshPort" type="number" min="1" max="65535" />
+              </label>
+              <label class="modal-label">
+                <span class="muted tiny">SSH user</span>
+                <input v-model="sshUser" type="text" spellcheck="false" autocomplete="off" placeholder="deploy" />
+              </label>
+              <label class="modal-label">
+                <span class="muted tiny">Authentication</span>
+                <select v-model="sshAuth">
+                  <option value="password">Password</option>
+                  <option value="key">Private key</option>
+                  <option value="agent">SSH agent</option>
+                </select>
+              </label>
+              <p v-if="sshConfigHint" class="muted tiny span-2 ssh-hint">{{ sshConfigHint }}</p>
+              <label v-if="sshAuth === 'key'" class="modal-label span-2">
+                <span class="muted tiny">Private key</span>
+                <div class="file-picker">
+                  <select v-if="sshKeys.length" v-model="keyChoice">
+                    <option v-for="key in sshKeys" :key="key" :value="key">{{ key }}</option>
+                    <option value="">Other file…</option>
+                  </select>
+                  <input
+                    v-if="!sshKeys.length || !keyChoice"
+                    v-model="sshKeyPath"
+                    type="text"
+                    spellcheck="false"
+                    placeholder="~/.ssh/id_ed25519"
+                  />
+                  <button class="ghost" type="button" @click="browseKey">Browse…</button>
+                </div>
+              </label>
+              <label v-if="sshAuth !== 'agent'" class="modal-label span-2">
+                <span class="muted tiny">{{ sshSecretLabel }}</span>
                 <input
-                  v-model="sshPassword"
+                  v-model="sshSecret"
                   type="password"
                   autocomplete="new-password"
-                  :placeholder="hasSavedSshPassword ? `Saved in ${secretStoreName}` : 'Password'"
+                  :placeholder="sshSecretPlaceholder"
                 />
               </label>
-            </template>
-          </template>
+              <p v-else class="muted tiny span-2 ssh-hint">
+                Uses the keys loaded in your SSH agent (ssh-add). Unknown hosts are added to ~/.ssh/known_hosts.
+              </p>
+              <template v-if="sshAuth !== 'password'">
+                <label class="checkbox-row span-2">
+                  <input v-model="sshAlsoPassword" type="checkbox" />
+                  <span>Server also asks for a password</span>
+                </label>
+                <label v-if="sshAlsoPassword" class="modal-label span-2">
+                  <span class="muted tiny">SSH password</span>
+                  <input
+                    v-model="sshPassword"
+                    type="password"
+                    autocomplete="new-password"
+                    :placeholder="hasSavedSshPassword ? `Saved in ${secretStoreName}` : 'Password'"
+                  />
+                </label>
+              </template>
+            </div>
+          </div>
         </template>
       </div>
 
