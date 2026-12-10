@@ -5,6 +5,7 @@ import * as api from "../api";
 import { useApp } from "../composables/useApp";
 import { hasMachineStats } from "../platform";
 import { importStages, stagesPercent } from "../transfer";
+import ImportStopwatch from "./ImportStopwatch.vue";
 import type { ImportProgress, ImportWorkerProgress, MachineStats } from "../types";
 
 const props = defineProps<{
@@ -84,7 +85,6 @@ const asking = ref(false);
 const stats = ref<MachineStats | null>(null);
 
 const startedAt = ref(Date.now());
-const nowMs = ref(Date.now());
 /** When each stage finished, in ms since the run started. */
 const stageEnds = ref<Record<string, number>>({});
 
@@ -154,18 +154,87 @@ const segments = computed(() => {
   });
 });
 
-const elapsedSeconds = computed(() => Math.max(0, (nowMs.value - startedAt.value) / 1000));
+/** 42s, 4m 23s, or 1h 12m from an hour up, where seconds stop meaning much in an estimate. */
+function formatRemaining(seconds: number) {
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours) {
+    return `${hours}h ${mins}m`;
+  }
+  return mins ? `${mins}m ${secs}s` : `${secs}s`;
+}
 
-const elapsedFormatted = computed(() => {
-  const totalSec = Math.floor(elapsedSeconds.value);
-  const mins = Math.floor(totalSec / 60);
-  const secs = totalSec % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+interface StageSample {
+  at: number;
+  percent: number;
+}
+
+/** How far back the time left looks to see how fast the run is going. */
+const ETA_WINDOW_MS = 30_000;
+/** How much of the step it needs to have watched before it guesses. */
+const ETA_MIN_SPAN_MS = 5_000;
+const stageSamples = ref<StageSample[]>([]);
+let sampledStage = "";
+
+function sampleStage(at: number) {
+  const stage = activeStage.value;
+  if (!stage) {
+    return;
+  }
+  if (stage.id !== sampledStage) {
+    sampledStage = stage.id;
+    stageSamples.value = [];
+  }
+  stageSamples.value = [...stageSamples.value, { at, percent: stage.percent }].filter(
+    (sample) => at - sample.at <= ETA_WINDOW_MS,
+  );
+}
+
+/**
+ * Seconds left, from how fast the last step moved over the last half minute. Null until that
+ * step starts, since reading the file says nothing about how fast rows insert.
+ */
+const secondsLeft = computed(() => {
+  const stage = activeStage.value;
+  if (!stage || stage !== stages.value[stages.value.length - 1]) {
+    return null;
+  }
+  const samples = stageSamples.value;
+  const first = samples[0];
+  const last = samples[samples.length - 1];
+  if (!first || last.at - first.at < ETA_MIN_SPAN_MS) {
+    return null;
+  }
+  const perMs = (last.percent - first.percent) / (last.at - first.at);
+  return perMs > 0 ? (100 - last.percent) / perMs / 1000 : null;
 });
 
-// Clock hand angles in degrees (0 deg = 12 o'clock)
-const secondHandAngle = computed(() => (elapsedSeconds.value % 60) * 6);
-const minuteHandAngle = computed(() => ((elapsedSeconds.value / 60) % 60) * 6);
+const timeLeftText = computed(() => {
+  if (!activeStage.value) {
+    return "Finishing…";
+  }
+  return secondsLeft.value === null ? "Estimating time remaining…" : `Remaining ${formatRemaining(secondsLeft.value)}`;
+});
+
+const finishText = computed(() => {
+  if (secondsLeft.value === null) {
+    return "";
+  }
+  const at = new Date(Date.now() + secondsLeft.value * 1000);
+  return `ETA ${at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+});
+
+const statementsText = computed(() => {
+  const progress = props.progress;
+  if (!progress || progress.statements <= 0) {
+    return "";
+  }
+  const total = progress.workers.reduce((sum, worker) => sum + worker.totalStatements, 0) || progress.totalStatements;
+  const done = progress.statements.toLocaleString();
+  return total ? `${done} / ${total.toLocaleString()}` : done;
+});
 
 const temperatureValue = computed(() => {
   const value = stats.value?.temperatureCelsius;
@@ -305,9 +374,8 @@ function stateLabel(state: ImportWorkerProgress["state"]) {
 }
 
 function sampleRate() {
-  const now = Date.now();
-  nowMs.value = now;
-  const dt = (now - lastSampleMs) / 1000;
+  const sampledAt = Date.now();
+  const dt = (sampledAt - lastSampleMs) / 1000;
   if (dt < 0.2) {
     return;
   }
@@ -315,7 +383,8 @@ function sampleRate() {
   const delta = Math.max(0, currentStmts - lastStatements);
   const rate = dt > 0 ? delta / dt : 0;
   lastStatements = currentStmts;
-  lastSampleMs = now;
+  lastSampleMs = sampledAt;
+  sampleStage(sampledAt);
 
   const history = rateSamples.value;
   const recentRates = history.slice(-(MOVING_AVG_WINDOW - 1)).map((item) => item.rate);
@@ -408,7 +477,6 @@ watch(granted, (on) => {
 
 onMounted(() => {
   startedAt.value = Date.now();
-  nowMs.value = startedAt.value;
   lastSampleMs = startedAt.value;
   lastStatements = props.progress?.statements ?? 0;
   rateSamples.value = [{ rate: 0, avg: 0 }];
@@ -467,42 +535,7 @@ onUnmounted(() => {
               />
             </g>
 
-            <!-- Clock Face in Donut Center -->
-            <g class="import-clock-face">
-              <circle cx="85" cy="85" r="46" class="import-clock-ring" />
-              <line
-                v-for="tick in 12"
-                :key="tick"
-                x1="85"
-                y1="42"
-                x2="85"
-                :y2="tick % 3 === 0 ? 47 : 45"
-                class="import-clock-tick"
-                :transform="`rotate(${tick * 30} 85 85)`"
-              />
-              <!-- Minute Hand -->
-              <line
-                x1="85"
-                y1="85"
-                x2="85"
-                y2="56"
-                class="import-clock-hand-min"
-                :transform="`rotate(${minuteHandAngle} 85 85)`"
-              />
-              <!-- Second Hand -->
-              <line
-                x1="85"
-                y1="89"
-                x2="85"
-                y2="49"
-                class="import-clock-hand-sec"
-                :transform="`rotate(${secondHandAngle} 85 85)`"
-              />
-              <circle cx="85" cy="85" r="2.8" class="import-clock-pin" />
-              <text x="85" y="106" text-anchor="middle" class="import-clock-digital">
-                {{ elapsedFormatted }}
-              </text>
-            </g>
+            <ImportStopwatch :started-at="startedAt" />
           </svg>
         </div>
 
@@ -523,14 +556,10 @@ onUnmounted(() => {
               <span v-if="stageTime(index)" class="import-phase-time">{{ stageTime(index) }}</span>
             </div>
           </div>
-          <div v-if="progress" class="import-donut-facts">
+          <div v-if="statementsText" class="import-donut-facts">
             <div>
-              <span>Connections</span>
-              <span>{{ Math.max(1, progress.workers.length) }}</span>
-            </div>
-            <div v-if="progress.statements > 0">
               <span>Statements</span>
-              <span>{{ progress.statements.toLocaleString() }}</span>
+              <span>{{ statementsText }}</span>
             </div>
           </div>
         </div>
@@ -573,15 +602,15 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Time Spent & Overall Throughput Card -->
+          <!-- Progress, time remaining, and ETA: elapsed lives on the stopwatch -->
           <div class="import-metric-card">
             <div class="import-metric-head">
-              <span class="import-work-k">Time Spent</span>
-              <span class="import-work-k">{{ activeStage?.title ?? "Finishing" }}</span>
+              <span class="import-work-k">Progress</span>
+              <span class="import-work-k">{{ timeLeftText }}</span>
             </div>
-            <div class="import-metric-value">
-              {{ elapsedFormatted }}
-              <span class="import-metric-sub">{{ Math.round(totalPercent) }}% complete</span>
+            <div class="import-metric-value import-progress-value">
+              {{ Math.round(totalPercent) }}%
+              <span v-if="finishText" class="import-metric-sub">{{ finishText }}</span>
             </div>
           </div>
         </div>
@@ -646,7 +675,8 @@ onUnmounted(() => {
         <!-- Per-Thread Progress Bars Below Core Bars -->
         <div v-if="workers.length" class="import-widget-box">
           <div class="import-widget-header">
-            <span class="import-work-k">Worker Threads ({{ workers.length }})</span>
+            <span class="import-work-k">Worker Threads</span>
+            <span class="import-work-k">{{ workers.length }} connections</span>
           </div>
           <div class="import-work-workers">
             <div v-for="worker in workers" :key="worker.index" class="import-work-worker">
