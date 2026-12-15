@@ -7,6 +7,10 @@
 </p>
 
 <p align="center">
+  <strong>No login. No AI.</strong> No account, sign-up, or third-party sign-in—and no AI features, now or ever.
+</p>
+
+<p align="center">
   <a href="https://github.com/fylzero/recon/releases/latest/download/Recon-macos-arm64.dmg"><img src="docs/download-macos.svg" alt="Download Recon for macOS" height="48"></a>
   <a href="https://github.com/fylzero/recon/releases/latest/download/Recon-windows-x64.exe"><img src="docs/download-windows.svg" alt="Download Recon for Windows" height="48"></a>
   <a href="https://github.com/fylzero/recon/releases/latest/download/Recon-linux-x64.AppImage"><img src="docs/download-linux.svg" alt="Download Recon for Linux" height="48"></a>
