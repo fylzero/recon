@@ -540,7 +540,7 @@ button.commit:hover:not(:disabled) {
 }
 
 .settings-inner {
-  width: min(1280px, calc(100% - 48px));
+  width: min(52rem, calc(100% - 48px));
   margin: 0 auto;
   flex: 1;
   min-height: 0;
@@ -2441,6 +2441,8 @@ body.reordering-repos .repo-row,
   flex-direction: column;
   gap: 0.4rem;
   color: var(--text);
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .changelog-notes li {
