@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "Recon"
-version = "1.22.1"
+version = "1.22.2"
 dependencies = [
  "dbus-secret-service",
  "deadpool",
@@ -6391,6 +6391,7 @@ dependencies = [
  "gtk",
  "heck",
  "http",
+ "image",
  "jni 0.21.1",
  "libc",
  "log",
