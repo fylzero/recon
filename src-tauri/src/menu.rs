@@ -7,8 +7,7 @@ pub const CHECK_FOR_UPDATES_ID: &str = "check-for-updates";
 
 const ABOUT_ICON_PNG: &[u8] = include_bytes!("../../app-icon-glyph.png");
 
-const ABOUT_COMMENTS: &str =
-    "Fast, native-feeling database client for macOS, Windows, and Linux.";
+const ABOUT_COMMENTS: &str = "Fast, native-feeling database client for macOS, Windows, and Linux.";
 const ABOUT_LICENSE: &str = "MIT License";
 const ABOUT_WEBSITE: &str = "https://recon.razorkode.com";
 const ABOUT_WEBSITE_LABEL: &str = "recon.razorkode.com";
