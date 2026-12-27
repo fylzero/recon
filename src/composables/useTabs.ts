@@ -44,12 +44,17 @@ export interface ConnectionTab {
 
 const connectionTabs = ref<ConnectionTab[]>([]);
 let openCount = 0;
-const settingsTabOpen = ref(false);
-const changelogTabOpen = ref(false);
+const settingsLoaded = ref(false);
+const changelogLoaded = ref(false);
 const settingsSection = ref<SettingsSection>("general");
 const activeId = ref(CONNECTIONS_TAB_ID);
+const previousTabId = ref(CONNECTIONS_TAB_ID);
 const innerTabClosers = new Map<string, () => boolean>();
 const liveTitles = ref<Record<string, string>>({});
+
+function isUtilityTab(id: string) {
+  return id === SETTINGS_TAB_ID || id === CHANGELOG_TAB_ID;
+}
 
 export function setLiveTitle(id: string, title: string) {
   if (title) {
@@ -99,10 +104,6 @@ export function useTabs() {
           : match?.connection.headerColor || undefined,
       };
     }),
-    ...(settingsTabOpen.value ? [{ id: SETTINGS_TAB_ID, title: "Settings", closable: true }] : []),
-    ...(changelogTabOpen.value
-      ? [{ id: CHANGELOG_TAB_ID, title: "Change Log", closable: true }]
-      : []),
   ]);
 
   // Panes keep their open order so reordering tabs never moves their DOM.
@@ -138,6 +139,9 @@ export function useTabs() {
   }
 
   function activate(id: string) {
+    if (isUtilityTab(id) && !isUtilityTab(activeId.value)) {
+      previousTabId.value = activeId.value;
+    }
     activeId.value = id;
     const target = routeFor(id);
     if (router.currentRoute.value.fullPath !== target) {
@@ -191,30 +195,21 @@ export function useTabs() {
     }
   }
 
-  function fallbackUtilityId(closingId: string) {
-    if (closingId !== SETTINGS_TAB_ID && settingsTabOpen.value) {
-      return SETTINGS_TAB_ID;
-    }
-    if (closingId !== CHANGELOG_TAB_ID && changelogTabOpen.value) {
-      return CHANGELOG_TAB_ID;
+  function fallbackFromUtility() {
+    if (
+      previousTabId.value === CONNECTIONS_TAB_ID ||
+      connectionTabs.value.some((tab) => tab.id === previousTabId.value)
+    ) {
+      return previousTabId.value;
     }
     return connectionTabs.value[connectionTabs.value.length - 1]?.id ?? CONNECTIONS_TAB_ID;
   }
 
-  function closeUtilityTab(id: string, open: { value: boolean }) {
-    if (!open.value) {
-      return;
+  function openSettings(section?: SettingsSection) {
+    settingsLoaded.value = true;
+    if (section) {
+      settingsSection.value = section;
     }
-    const wasActive = activeId.value === id;
-    open.value = false;
-    if (wasActive) {
-      activate(fallbackUtilityId(id));
-    }
-  }
-
-  function openSettings(section: SettingsSection = "general") {
-    settingsTabOpen.value = true;
-    settingsSection.value = section;
     activate(SETTINGS_TAB_ID);
   }
 
@@ -223,12 +218,16 @@ export function useTabs() {
   }
 
   function openChangelog() {
-    changelogTabOpen.value = true;
+    changelogLoaded.value = true;
     activate(CHANGELOG_TAB_ID);
   }
 
   function closeActiveTab() {
     if (innerTabClosers.get(activeId.value)?.()) {
+      return true;
+    }
+    if (isUtilityTab(activeId.value)) {
+      activate(fallbackFromUtility());
       return true;
     }
     const tab = tabs.value.find((item) => item.id === activeId.value);
@@ -243,12 +242,10 @@ export function useTabs() {
     if (id === CONNECTIONS_TAB_ID) {
       return;
     }
-    if (id === SETTINGS_TAB_ID) {
-      closeUtilityTab(SETTINGS_TAB_ID, settingsTabOpen);
-      return;
-    }
-    if (id === CHANGELOG_TAB_ID) {
-      closeUtilityTab(CHANGELOG_TAB_ID, changelogTabOpen);
+    if (isUtilityTab(id)) {
+      if (activeId.value === id) {
+        activate(fallbackFromUtility());
+      }
       return;
     }
     const running = runningFor(id);
@@ -280,11 +277,8 @@ export function useTabs() {
   }
 
   function hasTab(id: string) {
-    if (id === SETTINGS_TAB_ID) {
-      return settingsTabOpen.value;
-    }
-    if (id === CHANGELOG_TAB_ID) {
-      return changelogTabOpen.value;
+    if (isUtilityTab(id)) {
+      return activeId.value === id;
     }
     return connectionTabs.value.some((tab) => tab.id === id);
   }
@@ -300,13 +294,19 @@ export function useTabs() {
       return;
     }
     if (panel === "settings") {
-      settingsTabOpen.value = true;
+      if (!isUtilityTab(activeId.value)) {
+        previousTabId.value = activeId.value;
+      }
+      settingsLoaded.value = true;
       settingsSection.value = isSettingsSection(section) ? section : "general";
       activeId.value = SETTINGS_TAB_ID;
       return;
     }
     if (panel === "changelog") {
-      changelogTabOpen.value = true;
+      if (!isUtilityTab(activeId.value)) {
+        previousTabId.value = activeId.value;
+      }
+      changelogLoaded.value = true;
       activeId.value = CHANGELOG_TAB_ID;
       return;
     }
@@ -322,6 +322,7 @@ export function useTabs() {
       .filter((tab) => findConnection(tab.connectionId))
       .map((tab) => ({ ...tab, title: titleFor(tab.connectionId) }));
     if (
+      !isUtilityTab(activeId.value) &&
       !tabs.value.some((tab) => tab.id === activeId.value) &&
       activeId.value !== CONNECTIONS_TAB_ID
     ) {
@@ -333,8 +334,8 @@ export function useTabs() {
     tabs,
     connectionTabs,
     connectionPanes,
-    settingsTabOpen,
-    changelogTabOpen,
+    settingsLoaded,
+    changelogLoaded,
     settingsSection,
     activeId,
     openConnection,

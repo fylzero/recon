@@ -78,8 +78,8 @@ const {
 
 const {
   connectionPanes,
-  settingsTabOpen,
-  changelogTabOpen,
+  settingsLoaded,
+  changelogLoaded,
   activeId,
   syncFromRoute,
   refreshTitles,
@@ -213,10 +213,10 @@ watch([groups, standaloneConnections], () => {
           :active="activeId === tab.id"
         />
       </div>
-      <div v-if="settingsTabOpen" class="main-pane" v-show="activeId === SETTINGS_TAB_ID">
+      <div v-if="settingsLoaded" class="main-pane" v-show="activeId === SETTINGS_TAB_ID">
         <SettingsView />
       </div>
-      <div v-if="changelogTabOpen" class="main-pane" v-show="activeId === CHANGELOG_TAB_ID">
+      <div v-if="changelogLoaded" class="main-pane" v-show="activeId === CHANGELOG_TAB_ID">
         <ChangelogView />
       </div>
     </main>

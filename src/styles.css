@@ -1495,7 +1495,13 @@ button.tab-tool:active {
   color: var(--muted);
 }
 
-.tab-tool.active {
+button.tab-tool:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.tab-tool.active,
+button.tab-tool.active:hover:not(:disabled) {
   background: var(--bg);
   color: var(--text);
 }
@@ -1544,6 +1550,7 @@ button.tab-version:active {
 }
 
 button.tab-version:hover:not(:disabled) {
+  background: var(--bg-hover);
   color: var(--text);
 }
 
