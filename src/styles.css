@@ -13,6 +13,7 @@
   --bg-panel-hover: #121720;
   --bg-header: #151922;
   --bg-header-hover: #1b202b;
+  --tab-active-bg: #1e2431;
   --bg-card: #12161e;
   --bg-elevated: #1c222d;
   --border: #2a3140;
@@ -91,6 +92,7 @@
   --bg-panel-hover: #eff1f5;
   --bg-header: #f0f2f5;
   --bg-header-hover: #e5e9ee;
+  --tab-active-bg: #ffffff;
   --bg-card: #ffffff;
   --bg-elevated: #e3e7ed;
   --border: #d6dbe3;
@@ -1502,8 +1504,9 @@ button.tab-tool:hover:not(:disabled) {
 
 .tab-tool.active,
 button.tab-tool.active:hover:not(:disabled) {
-  background: var(--bg);
+  background: var(--tab-active-bg);
   color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .tab-tool.update,
@@ -1556,8 +1559,9 @@ button.tab-version:hover:not(:disabled) {
 
 .tab-version.active,
 button.tab-version.active:hover:not(:disabled) {
-  background: var(--bg);
+  background: var(--tab-active-bg);
   color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .tab-version-prefix {
@@ -1611,6 +1615,11 @@ button.tab-version.active:hover:not(:disabled) {
 .tab.active {
   background: var(--bg);
   color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.tab.has-group-color.active {
+  box-shadow: inset 0 3px 0 var(--tab-accent), inset 0 -2px 0 var(--accent);
 }
 
 .tab-list.reordering,
